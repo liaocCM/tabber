@@ -1,0 +1,139 @@
+{
+  "name": "claude-autocomplete",
+  "displayName": "Claude Autocomplete",
+  "description": "Inline code completions powered by Claude, using your Claude Code subscription",
+  "version": "0.1.0",
+  "publisher": "texliao",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Machine Learning"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Claude Autocomplete",
+      "properties": {
+        "claude-autocomplete.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable or disable Claude inline completions"
+        },
+        "claude-autocomplete.model": {
+          "type": "string",
+          "default": "sonnet",
+          "enum": [
+            "haiku",
+            "sonnet",
+            "opus"
+          ],
+          "description": "Claude model to use for completions"
+        },
+        "claude-autocomplete.debounceMs": {
+          "type": "number",
+          "default": 500,
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Debounce delay in milliseconds before triggering completion"
+        },
+        "claude-autocomplete.timeoutMs": {
+          "type": "number",
+          "default": 15000,
+          "minimum": 3000,
+          "maximum": 60000,
+          "description": "Maximum time to wait for a completion response"
+        },
+        "claude-autocomplete.partialResultMs": {
+          "type": "number",
+          "default": 3000,
+          "minimum": 1000,
+          "maximum": 10000,
+          "description": "Time after which partial results are returned if stream is still active"
+        },
+        "claude-autocomplete.maxPrefixLines": {
+          "type": "number",
+          "default": 100,
+          "minimum": 10,
+          "maximum": 500,
+          "description": "Maximum lines before cursor to include in prompt (for large files)"
+        },
+        "claude-autocomplete.maxSuffixLines": {
+          "type": "number",
+          "default": 50,
+          "minimum": 5,
+          "maximum": 200,
+          "description": "Maximum lines after cursor to include in prompt (for large files)"
+        },
+        "claude-autocomplete.smallFileThreshold": {
+          "type": "number",
+          "default": 500,
+          "minimum": 100,
+          "maximum": 5000,
+          "description": "Files with fewer lines than this are sent in full"
+        },
+        "claude-autocomplete.maxRequestsPerMinute": {
+          "type": "number",
+          "default": 60,
+          "minimum": 1,
+          "maximum": 120,
+          "description": "Maximum completion requests per minute (rate limiting)"
+        },
+        "claude-autocomplete.cliPath": {
+          "type": "string",
+          "default": "claude",
+          "description": "Path to the Claude CLI executable"
+        },
+        "claude-autocomplete.triggerMode": {
+          "type": "string",
+          "default": "automatic",
+          "enum": [
+            "automatic",
+            "manual"
+          ],
+          "description": "Trigger mode: automatic on typing or manual via command"
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "claude-autocomplete.toggle",
+        "title": "Claude Autocomplete: Toggle Enable/Disable"
+      },
+      {
+        "command": "claude-autocomplete.triggerCompletion",
+        "title": "Claude Autocomplete: Trigger Completion"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "claude-autocomplete.triggerCompletion",
+        "key": "alt+\\",
+        "when": "editorTextFocus"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "esbuild ./src/extension.ts --bundle --outfile=out/extension.js --external:vscode --external:@anthropic-ai/claude-agent-sdk --format=cjs --platform=node --sourcemap",
+    "watch": "npm run build -- --watch",
+    "package": "vsce package",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.20.0",
+    "typescript": "^5.4.0",
+    "vitest": "^4.0.18"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.2.55"
+  }
+}
