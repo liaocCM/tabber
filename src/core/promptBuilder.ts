@@ -34,11 +34,6 @@ export function shouldSkipPosition(
     }
   }
 
-  // Skip if cursor is inside a line comment (// or # before cursor)
-  if (/\/\//.test(textBeforeCursor) || /(?:^|\s)#/.test(textBeforeCursor)) {
-    return true;
-  }
-
   // Skip on import/require/from lines (no useful completion target)
   if (/^\s*(import|from|require)\b/.test(line)) {
     return true;

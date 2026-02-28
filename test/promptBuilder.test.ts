@@ -83,10 +83,14 @@ describe("shouldSkipPosition", () => {
     expect(shouldSkipPosition(doc, new Position(0, 20) as any)).toBe(false);
   });
 
-  it("skips cursor after // line comment marker", () => {
-    const doc = makeDocument(["const x = 1; // some comment "]);
-    // cursor after "// some "
-    expect(shouldSkipPosition(doc, new Position(0, 22) as any)).toBe(true);
+  it("allows cursor inside a line comment (user is writing a comment)", () => {
+    const doc = makeDocument(["# function to"]);
+    expect(shouldSkipPosition(doc, new Position(0, 13) as any)).toBe(false);
+  });
+
+  it("allows cursor after // in a JS comment", () => {
+    const doc = makeDocument(["// helper that"]);
+    expect(shouldSkipPosition(doc, new Position(0, 14) as any)).toBe(false);
   });
 
   it("skips cursor on import line", () => {
