@@ -157,10 +157,18 @@ export function buildPrompt(
   const crossFileContext = buildCrossFileContext(document, config, recentFileUris);
   const contextPrefix = crossFileContext ? crossFileContext + "\n" : "";
 
+  // When cursor is on a comment line, the model should describe the code that
+  // follows (visible in <suffix>) rather than generating new code.
+  const cursorLineText = document.lineAt(position.line).text.trimStart();
+  const isOnCommentLine = /^(#|\/\/|\/\*|\*)/.test(cursorLineText);
+  const instruction = isOnCommentLine
+    ? `Complete the comment in <prefix>. The code in <suffix> is what is being described — use it to write a concise, relevant description. Output ONLY the text to insert after the existing comment marker; no markers, no code blocks.`
+    : `Fill in code between </prefix> and <suffix>. Output ONLY the raw code to insert.`;
+
   return `${contextPrefix}<file name="${fileName}" language="${languageId}">
 <prefix>${prefix}</prefix>
 <suffix>${suffix}</suffix>
 </file>
 
-Fill in code between </prefix> and <suffix>. Output ONLY the raw code to insert.`;
+${instruction}`;
 }
