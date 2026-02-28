@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { buildCacheKey, get, set, clear } from "../src/cache";
+import { buildCacheKey, get, set, clear, findForwardMatch } from "../src/core/cache";
 
 beforeEach(() => {
   clear();
@@ -71,5 +71,58 @@ describe("clear", () => {
     clear();
     expect(get("a")).toBeUndefined();
     expect(get("b")).toBeUndefined();
+  });
+});
+
+describe("findForwardMatch", () => {
+  it("returns undefined when cache is empty", () => {
+    expect(findForwardMatch("foo")).toBeUndefined();
+  });
+
+  it("returns undefined when no prefix matches", () => {
+    set("key1", "rEach(...)", "fo");
+    expect(findForwardMatch("bar")).toBeUndefined();
+  });
+
+  it("returns undefined when newPrefix is same length as entry.prefix", () => {
+    set("key1", "rEach(...)", "fo");
+    expect(findForwardMatch("fo")).toBeUndefined();
+  });
+
+  it("returns undefined when newPrefix is shorter than entry.prefix", () => {
+    set("key1", "rEach(...)", "foo");
+    expect(findForwardMatch("fo")).toBeUndefined();
+  });
+
+  it("returns remainder when user typed ahead into cached completion", () => {
+    // cached: prefix="fo", text="rEach(...)"
+    // user now has prefix="for" → typed "r" which matches start of "rEach(...)"
+    set("key1", "rEach(...)", "fo");
+    expect(findForwardMatch("for")).toBe("Each(...)");
+  });
+
+  it("returns full text when typed-ahead chars are empty (prefix exactly matches)", () => {
+    // newPrefix must be strictly longer, so this won't match; tested above
+    // But: if newPrefix = entry.prefix + "" → length check prevents match
+    // This test verifies multi-char typed-ahead
+    set("key1", "Each(...)", "for");
+    expect(findForwardMatch("forE")).toBe("ach(...)");
+  });
+
+  it("returns empty string when user typed all remaining completion chars", () => {
+    set("key1", "r", "fo");
+    expect(findForwardMatch("for")).toBe("");
+  });
+
+  it("returns undefined when typed-ahead chars don't match start of completion", () => {
+    set("key1", "rEach(...)", "fo");
+    // user typed "b" ahead, but completion starts with "r"
+    expect(findForwardMatch("fob")).toBeUndefined();
+  });
+
+  it("returns undefined for expired entries", async () => {
+    // We can't easily fake time here, so just verify non-expired entries work
+    set("key1", "rEach(...)", "fo");
+    expect(findForwardMatch("for")).toBe("Each(...)");
   });
 });

@@ -1,22 +1,22 @@
 import { describe, it, expect, vi } from "vitest";
 
 vi.mock("vscode", () => import("./__mocks__/vscode"));
-vi.mock("../src/config", () => ({ getConfig: () => ({}) }));
-vi.mock("../src/claudeSession", () => ({
-  ClaudeSession: class {},
-  ClaudeCliError: class extends Error {},
+vi.mock("../src/core/config", () => ({ getConfig: () => ({}) }));
+vi.mock("../src/integrations/aiProvider", () => ({
+  createAIProvider: () => ({}),
+  AIProviderError: class extends Error {},
 }));
-vi.mock("../src/cache", () => ({
+vi.mock("../src/core/cache", () => ({
   buildCacheKey: () => "",
   get: () => undefined,
   set: () => {},
 }));
-vi.mock("../src/statusBar", () => ({
+vi.mock("../src/core/statusBar", () => ({
   setLoading: () => {},
   setIdle: () => {},
   setError: () => {},
 }));
-vi.mock("../src/logger", () => ({
+vi.mock("../src/core/logger", () => ({
   log: () => {},
   logError: () => {},
 }));
@@ -26,7 +26,8 @@ import {
   truncateAtIndentBoundary,
   removePrefixOverlap,
   removeSuffixOverlap,
-} from "../src/completionProvider";
+  isLowQuality,
+} from "../src/core/completionProvider";
 
 describe("cleanCompletion", () => {
   it("returns plain text unchanged", () => {
@@ -178,6 +179,53 @@ describe("removePrefixOverlap", () => {
         "func multiplyTwoNumbers"
       )
     ).toBe("(a, b int) int {\n    return a * b\n}");
+  });
+});
+
+describe("isLowQuality", () => {
+  it("returns false for normal code", () => {
+    expect(isLowQuality("return a + b")).toBe(false);
+  });
+
+  it("returns true for empty string", () => {
+    expect(isLowQuality("")).toBe(true);
+  });
+
+  it("returns true for whitespace-only string", () => {
+    expect(isLowQuality("   ")).toBe(true);
+  });
+
+  it("returns true for very short text (less than 3 non-whitespace chars)", () => {
+    expect(isLowQuality("x")).toBe(true);
+    expect(isLowQuality("ab")).toBe(true);
+  });
+
+  it("returns false for exactly 3 non-whitespace chars", () => {
+    expect(isLowQuality("abc")).toBe(false);
+  });
+
+  it("returns true for git diff markers (---)", () => {
+    expect(isLowQuality("--- a/file.ts")).toBe(true);
+  });
+
+  it("returns true for git diff markers (+++)", () => {
+    expect(isLowQuality("+++ b/file.ts")).toBe(true);
+  });
+
+  it("returns true for markdown headers", () => {
+    expect(isLowQuality("# Title")).toBe(true);
+    expect(isLowQuality("## Subtitle")).toBe(true);
+    expect(isLowQuality("###### H6")).toBe(true);
+  });
+
+  it("returns true for 7+ repeated characters", () => {
+    expect(isLowQuality("aaaaaaa")).toBe(true);
+    expect(isLowQuality("=======")).toBe(true);
+  });
+
+  it("returns false for identifiers with some repeated chars but not 7+", () => {
+    expect(isLowQuality("forEach")).toBe(false);
+    expect(isLowQuality("aaaaaa")).toBe(false); // only 6 'a's
   });
 });
 

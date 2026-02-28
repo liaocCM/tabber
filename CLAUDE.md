@@ -19,26 +19,41 @@ To test the extension: press **F5** in VS Code (uses `.vscode/launch.json` exten
 
 ## Architecture
 
-VS Code inline completion extension that uses the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`) to generate ghost text suggestions. Auth is handled by the user's existing Claude Code CLI subscription — no API key needed.
+Two-layer architecture separating VS Code concerns from AI backend concerns.
+
+### Layers
+
+**Core layer** (`src/core/`) — VS Code API interactions:
+- `completionProvider.ts` — `AutocompleteProvider` (`InlineCompletionItemProvider`). Orchestrates the full pipeline: debounce, rate limiting, forward cache reuse, prompt building, AI provider call (with timeout), and a post-processing pipeline. Constructor accepts an optional `getRecentFiles` callback for cross-file context.
+- `promptBuilder.ts` — Builds fill-in-the-middle prompts with `<prefix>`/`<suffix>` XML tags. Small files (≤500 lines) sent in full; large files windowed to `maxPrefixLines`/`maxSuffixLines` (config-driven). Optionally prepends cross-file context blocks via `buildCrossFileContext()`. `shouldSkipPosition()` skips comments, string literals, import lines, and lone closing braces.
+- `cache.ts` — LRU cache (50 entries, 60s TTL). Keys are MD5 of language + last 200 prefix chars + first 100 suffix chars. Entries store the prefix string; `findForwardMatch()` enables forward-typing reuse without a new API call.
+- `config.ts` — Reads VS Code workspace configuration. Includes `provider`, `apiBaseUrl`, `apiKey`, `debounceMs` (default 250ms), `timeoutMs`, `crossFileContext`, `crossFileContextTokens`.
+- `statusBar.ts` — VS Code status bar item.
+- `logger.ts` — VS Code output channel logger.
+
+**Integration layer** (`src/integrations/`) — AI backend implementations:
+- `aiProvider.ts` — `AIProvider` interface, `AIProviderError`, and `createAIProvider(config)` factory.
+- `claude/claudeSession.ts` — Persistent streaming session via `@anthropic-ai/claude-agent-sdk`. Uses an async prompt resolver pattern (producer/consumer queue) to keep the subprocess warm. Handles PATH setup for nvm/homebrew environments.
+- `openai/openaiProvider.ts` — OpenAI-compatible HTTP provider (Ollama, LM Studio, etc.). Uses `fetch` against `/v1/chat/completions`.
 
 ### Completion flow
 
 ```
-User types → debounce (500ms) → shouldSkipPosition() → cache check
-  → ClaudeSession.getCompletion() → post-processing pipeline → InlineCompletionItem
+User types → debounce (250ms) → shouldSkipPosition() → rate limit check
+  → forward cache reuse (findForwardMatch) → cache key lookup
+  → buildPrompt() [+ optional cross-file context] → createAIProvider(config).getCompletion() [with timeoutMs race]
+  → post-processing pipeline → InlineCompletionItem
 ```
 
-### Key modules
+### Adding a new AI backend
 
-- **completionProvider.ts** — `InlineCompletionItemProvider` implementation. Orchestrates the full pipeline: debounce, rate limiting, prompt building, session call, and a 5-stage post-processing pipeline (clean → prefix overlap → indent truncate → suffix overlap → duplicate check).
-- **claudeSession.ts** — Persistent streaming session via SDK `query()`. Uses an async prompt resolver pattern (producer/consumer queue) to keep the subprocess warm between requests. Handles PATH setup for nvm/homebrew environments in the VS Code extension host.
-- **promptBuilder.ts** — Builds fill-in-the-middle prompts with `<prefix>`/`<suffix>` XML tags. Small files (≤500 lines) sent in full; large files windowed to 30 prefix + 15 suffix lines.
-- **cache.ts** — LRU cache (50 entries, 60s TTL). Keys are MD5 of language + last 200 prefix chars + first 100 suffix chars.
+Implement `AIProvider` from `src/integrations/aiProvider.ts`, add a case to `createAIProvider()`, and add the provider name to `Config.provider` in `src/core/config.ts`.
 
 ### Post-processing pipeline (Sourcegraph-inspired)
 
-The completion text passes through these exported pure functions in `completionProvider.ts`:
+The completion text passes through these exported pure functions in `src/core/completionProvider.ts`:
 
+0. `isLowQuality()` — reject completions that are too short, contain git diff markers, markdown headers, or long runs of repeated characters
 1. `cleanCompletion()` — strip markdown fences, backticks, XML wrapper tags
 2. `removePrefixOverlap()` — strip text the model echoed from before the cursor
 3. `truncateAtIndentBoundary()` — stop at scope exit; allows continuation keywords (`elif`, `else`, `except`, `finally`, `catch`, `case`, `default`)
@@ -47,7 +62,7 @@ The completion text passes through these exported pure functions in `completionP
 
 ## Testing
 
-Tests live in `test/` and use **vitest** with globals enabled. The `vscode` module is mocked via `test/__mocks__/vscode.ts` (Position, Range, workspace stubs). Other src modules (config, claudeSession, cache, statusBar, logger) are mocked inline with `vi.mock()`.
+Tests live in `test/` and use **vitest** with globals enabled. The `vscode` module is mocked via `test/__mocks__/vscode.ts` (Position, Range, InlineCompletionItem, workspace stubs including `textDocuments: []`). Other src modules (config, aiProvider, cache, statusBar, logger) are mocked inline with `vi.mock()`.
 
 Pure functions are exported from source modules specifically for direct unit testing.
 

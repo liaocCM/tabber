@@ -28,6 +28,9 @@ export const workspace = {
   getConfiguration: () => ({
     get: (key: string, defaultValue: unknown) => defaultValue,
   }),
+  textDocuments: [] as any[],
+  onDidSaveTextDocument: () => ({ dispose: () => {} }),
+  onDidChangeConfiguration: () => ({ dispose: () => {} }),
 };
 
 export const window = {
