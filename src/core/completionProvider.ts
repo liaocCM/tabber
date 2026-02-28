@@ -42,6 +42,27 @@ export function isLowQuality(text: string): boolean {
 }
 
 /**
+ * When the cursor is inside a comment and the model echoes the comment
+ * marker at the start of the completion, strip it. The marker is already
+ * present in the prefix — inserting it again produces `// // text` or
+ * `# # text`.
+ *
+ * Example: prefixLine = "// Pipe to ", completion = "// Formats numbers…"
+ *          → "Formats numbers…"
+ */
+export function stripCommentMarkerEcho(
+  completion: string,
+  prefixLine: string
+): string {
+  // Only applies when the current line is a comment line
+  if (!/^\s*(\/\/|#|\/\*)/.test(prefixLine)) {
+    return completion;
+  }
+  // Strip a leading comment marker the model echoed (with optional whitespace)
+  return completion.replace(/^(\s*\/\/\s*|\s*#\s*|\s*\/\*\s*)/, "");
+}
+
+/**
  * Clean LLM output: remove markdown fences, backticks, XML tags.
  */
 export function cleanCompletion(text: string): string {
@@ -369,6 +390,14 @@ export class AutocompleteProvider
       cleaned = removePrefixOverlap(cleaned, prefixLine);
       if (!cleaned) {
         log(`Empty after prefix overlap removal (${elapsed}ms)`);
+        return [];
+      }
+
+      // 1b. Strip echoed comment marker (model sometimes outputs `// text`
+      //     when the prefix already contains `//`)
+      cleaned = stripCommentMarkerEcho(cleaned, prefixLine);
+      if (!cleaned) {
+        log(`Empty after comment marker strip (${elapsed}ms)`);
         return [];
       }
 

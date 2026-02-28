@@ -27,6 +27,7 @@ import {
   removePrefixOverlap,
   removeSuffixOverlap,
   isLowQuality,
+  stripCommentMarkerEcho,
 } from "../src/core/completionProvider";
 
 describe("cleanCompletion", () => {
@@ -179,6 +180,44 @@ describe("removePrefixOverlap", () => {
         "func multiplyTwoNumbers"
       )
     ).toBe("(a, b int) int {\n    return a * b\n}");
+  });
+});
+
+describe("stripCommentMarkerEcho", () => {
+  it("strips // marker echoed by model on a JS comment line", () => {
+    expect(stripCommentMarkerEcho("// Formats numbers", "// Pipe to ")).toBe(
+      "Formats numbers"
+    );
+  });
+
+  it("strips # marker echoed by model on a Python comment line", () => {
+    expect(stripCommentMarkerEcho("# sums all values", "# helper that")).toBe(
+      "sums all values"
+    );
+  });
+
+  it("strips /* marker echoed by model on a block comment line", () => {
+    expect(stripCommentMarkerEcho("/* returns void", "/* description")).toBe(
+      "returns void"
+    );
+  });
+
+  it("returns completion unchanged when prefix line is not a comment", () => {
+    expect(
+      stripCommentMarkerEcho("// some text", "const x = ")
+    ).toBe("// some text");
+  });
+
+  it("returns completion unchanged when model did not echo the marker", () => {
+    expect(
+      stripCommentMarkerEcho("Formats numbers with commas", "// Pipe to ")
+    ).toBe("Formats numbers with commas");
+  });
+
+  it("handles extra whitespace after marker", () => {
+    expect(
+      stripCommentMarkerEcho("//   extra spaces", "// Pipe to ")
+    ).toBe("extra spaces");
   });
 });
 
