@@ -68,6 +68,7 @@ RULES:
           max_tokens: 256,
           temperature: 0,
           stream: false,
+          logprobs: true,
         }),
         signal: controller.signal,
       });
@@ -82,13 +83,34 @@ RULES:
       const data = (await response.json()) as any;
       const rawText: string = data.choices?.[0]?.message?.content ?? "";
       const elapsed = Date.now() - startTime;
-      log(`OpenAI-compatible response (${elapsed}ms): ${rawText.length} chars`);
+
+      // Logprob confidence filter — reject low-confidence completions before display.
+      // Average token log-probability is a cheap proxy for model confidence.
+      // Only applied when the backend actually returns logprobs (not all do).
+      const logprobContent: Array<{ logprob: number }> | undefined =
+        data.choices?.[0]?.logprobs?.content;
+      if (logprobContent && logprobContent.length > 0) {
+        const avgLogprob =
+          logprobContent.reduce((sum, t) => sum + t.logprob, 0) /
+          logprobContent.length;
+        log(
+          `OpenAI-compatible response (${elapsed}ms): ${rawText.length} chars, avg logprob ${avgLogprob.toFixed(3)}`
+        );
+        if (avgLogprob < this.config.logprobThreshold) {
+          log(
+            `Discarding low-confidence completion (${avgLogprob.toFixed(3)} < ${this.config.logprobThreshold})`
+          );
+          return { text: "", partial: false };
+        }
+      } else {
+        log(`OpenAI-compatible response (${elapsed}ms): ${rawText.length} chars`);
+      }
 
       if (rawText.trim() === "SKIP") {
         return { text: "", partial: false };
       }
 
-      // Turn 2 — Validate / Correct
+      // Turn 2 — Validate / Correct (off by default, see validateCompletions config)
       if (this.config.validateCompletions && !token.isCancellationRequested) {
         const validateStartTime = Date.now();
         const validatePrompt = `Your completion was:\n${rawText}\n\nCheck only for formatting problems: markdown fences, backtick wrappers, XML tags, or explanatory prose mixed into code. If the completion is clean insertable code, output it unchanged. If it has formatting problems, output the corrected version. Only output exactly SKIP if the completion is empty or pure prose with no code value.`;
@@ -117,7 +139,6 @@ RULES:
         });
 
         if (!validateResponse.ok) {
-          // Fall back to raw text if validation call fails
           log(`Validation request failed (${validateResponse.status}), using raw completion`);
           return { text: rawText.trim(), partial: false };
         }
