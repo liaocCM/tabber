@@ -266,6 +266,23 @@ describe("isLowQuality", () => {
     expect(isLowQuality("forEach")).toBe(false);
     expect(isLowQuality("aaaaaa")).toBe(false); // only 6 'a's
   });
+
+  it("returns false for deeply-indented code (spaces not flagged as repeated)", () => {
+    expect(isLowQuality("        return value;")).toBe(false);
+  });
+
+  it("returns true for parenthetical meta-commentary (4+ prose words, no code symbols)", () => {
+    expect(
+      isLowQuality("(blank line — the comment is already complete and no further description is needed)")
+    ).toBe(true);
+    expect(isLowQuality("(the comment is already complete here)")).toBe(true);
+  });
+
+  it("returns false for short or code-containing parenthetical expressions", () => {
+    expect(isLowQuality("(a + b)")).toBe(false);
+    expect(isLowQuality("(value: number) => string")).toBe(false);
+    expect(isLowQuality("(no completion needed)")).toBe(false); // only 3 words
+  });
 });
 
 describe("removeSuffixOverlap", () => {

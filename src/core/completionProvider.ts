@@ -42,6 +42,18 @@ export function isLowQuality(text: string): boolean {
   if (/^[+\-]{3}|^#{1,6}\s|([^ \t])\1{6,}/.test(text)) {
     return true;
   }
+  // Model meta-commentary: parenthetical explanation instead of actual content,
+  // e.g. "(blank line — the comment is already complete...)".
+  // Distinguish from legitimate code by requiring 4+ prose words and no code
+  // symbols ({, }, [, ], =>, :, ;) inside the parens.
+  const trimmed = text.trim();
+  if (/^\(.*\)$/.test(trimmed)) {
+    const inner = trimmed.slice(1, -1);
+    const wordCount = inner.split(/\s+/).filter((w) => w.length > 0).length;
+    if (wordCount >= 4 && !/[{}\[\]=>:;]/.test(inner)) {
+      return true;
+    }
+  }
   return false;
 }
 

@@ -136,4 +136,40 @@ describe("shouldSkipPosition", () => {
     // cursor after the closing quote → 2 unescaped " → even → not inside string
     expect(shouldSkipPosition(doc, new Position(0, 20) as any)).toBe(false);
   });
+
+  it("skips cursor inside a template literal", () => {
+    const doc = makeDocument(["const s = `hello"]);
+    // one backtick before cursor → inside template literal
+    expect(shouldSkipPosition(doc, new Position(0, 16) as any)).toBe(true);
+  });
+
+  it("does not skip cursor outside a template literal (even backticks)", () => {
+    const doc = makeDocument(["const s = `hello` + "]);
+    // two backticks before cursor → outside template literal
+    expect(shouldSkipPosition(doc, new Position(0, 20) as any)).toBe(false);
+  });
+
+  it("skips at end of a complete comment sentence ending with period", () => {
+    const doc = makeDocument(["// Non-numeric values are returned unchanged."]);
+    const len = doc.lineAt(0).text.length;
+    expect(shouldSkipPosition(doc, new Position(0, len) as any)).toBe(true);
+  });
+
+  it("skips at end of a Python comment ending with period", () => {
+    const doc = makeDocument(["# Returns the formatted string."]);
+    const len = doc.lineAt(0).text.length;
+    expect(shouldSkipPosition(doc, new Position(0, len) as any)).toBe(true);
+  });
+
+  it("does not skip at end of a comment without closing punctuation", () => {
+    const doc = makeDocument(["// Angular pipe that formats numbers"]);
+    const len = doc.lineAt(0).text.length;
+    expect(shouldSkipPosition(doc, new Position(0, len) as any)).toBe(false);
+  });
+
+  it("does not skip mid-comment even if earlier text ends with period", () => {
+    // cursor is not at end of line
+    const doc = makeDocument(["// Returns the value. See also"]);
+    expect(shouldSkipPosition(doc, new Position(0, 20) as any)).toBe(false);
+  });
 });

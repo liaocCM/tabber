@@ -39,6 +39,16 @@ export function shouldSkipPosition(
     return true;
   }
 
+  // Skip at the end of a comment line that already ends with sentence-closing
+  // punctuation (. ! ?). The comment is complete — offering a continuation
+  // only produces meta-commentary or padding from the model.
+  if (textAfterCursor === "") {
+    const commentContent = textBeforeCursor.replace(/^\s*(?:\/\/+|#+|\/\*+|\*+)\s*/, "");
+    if (commentContent.length > 0 && /[.!?]$/.test(commentContent)) {
+      return true;
+    }
+  }
+
   // Skip after a lone closing brace/bracket (line is just a scope-closer)
   if (/^\s*[}\])]/.test(textBeforeCursor) && textBeforeCursor.trim().length <= 1) {
     return true;
