@@ -2,16 +2,20 @@
 
 # Claude Autocomplete
 
-VS Code extension that provides inline code completions (ghost text) powered by Claude. Works out of the box with your existing Claude Code subscription, or against any OpenAI-compatible API (Ollama, LM Studio, OpenAI, etc.).
+Claude Autocomplete is a VS Code extension that shows inline "ghost text" completions as you type, powered by Claude. If you already have a Claude Code subscription, it works immediately — no extra API keys or configuration needed. Prefer to run models locally? You can point it at Ollama, LM Studio, or any OpenAI-compatible endpoint instead.
 
 ## Prerequisites
 
-- VS Code 1.85+
-- Node.js 18+
-- For the `claude` backend (default): [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) installed and authenticated
-- For the `openai-compatible` backend: a running OpenAI-compatible API endpoint
+Before you get started, make sure you have the following in place:
+
+- VS Code 1.85 or newer
+- Node.js 18 or newer
+- For the `claude` backend (the default): [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) installed and authenticated on your machine
+- For the `openai-compatible` backend: a running server that speaks the OpenAI chat completions API (Ollama, LM Studio, OpenAI, etc.)
 
 ## Installation
+
+Clone the repo, install dependencies, and build the extension:
 
 ```bash
 git clone https://github.com/liaocCM/claude-vscode-autocomplete.git
@@ -20,9 +24,9 @@ npm install
 npm run build
 ```
 
-Then press **F5** in VS Code to launch the Extension Development Host.
+Then press **F5** in VS Code to launch the Extension Development Host and try it out live.
 
-To install as a packaged extension:
+If you'd rather install it as a proper packaged extension, you can also do:
 
 ```bash
 npm run package
@@ -31,7 +35,7 @@ code --install-extension claude-autocomplete-0.1.0.vsix
 
 ## Usage
 
-Completions trigger automatically as you type. Accept suggestions with **Tab**.
+Once installed, completions appear automatically while you type — just press **Tab** to accept one. If you prefer to ask for a suggestion on demand rather than having them appear constantly, flip `triggerMode` to `manual` in settings and use the shortcut below.
 
 | Action | Shortcut |
 |---|---|
@@ -40,28 +44,36 @@ Completions trigger automatically as you type. Accept suggestions with **Tab**.
 
 ## How it works
 
-1. After a 250ms debounce, `shouldSkipPosition()` checks whether the cursor is in a location that should not trigger a completion (inside a line comment, string literal, import/require/from statement, lone closing brace, or at the end of a complete control-flow statement such as `return`, `throw`, or `break`).
-2. The rate limiter enforces `maxRequestsPerMinute`.
-3. The cache is checked for a forward-typing reuse match: if the user has typed further into a previously cached ghost-text completion, the remaining suffix is returned immediately without a new API call.
-4. If no cache hit, a fill-in-the-middle (FIM) prompt is built with `<prefix>`/`<suffix>` XML tags. Small files (≤ `smallFileThreshold` lines) are sent in full; large files are windowed to `maxPrefixLines`/`maxSuffixLines`. When `crossFileContext` is enabled (experimental), snippets from other open tabs and recently saved files are prepended as `<file role="context">` blocks within the configured token budget.
-5. The AI provider is called via `Promise.race` so requests that hang are cancelled after `timeoutMs`.
-6. The response passes through a six-stage post-processing pipeline (Sourcegraph-inspired):
-   - **0. Quality gate** (`isLowQuality`) — rejects completions under 3 chars, containing git diff markers, markdown headers, or long runs of repeated characters
-   - **1. Clean** (`cleanCompletion`) — strips markdown fences, backticks, and XML wrapper tags
-   - **2. Prefix overlap** (`removePrefixOverlap`) — strips text the model echoed from before the cursor
-   - **3. Indent truncation** (`truncateAtIndentBoundary`) — stops at scope exit; allows continuation keywords (`elif`, `else`, `except`, `finally`, `catch`, `case`, `default`)
-   - **4. Suffix overlap** (`removeSuffixOverlap`) — trims if the last completion line duplicates the first suffix line
-   - **5. Duplicate check** (`isDuplicate`) — discards completions that already exist within ±5 nearby lines
+Here is what happens from the moment you stop typing to the moment a suggestion appears in your editor.
+
+After you pause for 250 milliseconds (the debounce delay), the extension first checks whether your cursor is somewhere a completion would be noise rather than signal — things like inside a comment, inside a string literal, on an import line, or right after a lone closing brace. If the position looks safe, it checks whether you've hit the rate limit for the current minute.
+
+Next it looks in the cache. If you recently received a completion and have since typed a few more characters that match the start of that old suggestion, the extension trims what you already typed off the front and hands you the rest instantly, without touching the network at all.
+
+If there is no cache hit, the extension builds a fill-in-the-middle prompt. The code before your cursor becomes the prefix, and the code after it becomes the suffix, wrapped in `<prefix>` and `<suffix>` XML tags. For files under `smallFileThreshold` lines the whole file is included. For larger files it sends a window of `maxPrefixLines` lines before and `maxSuffixLines` lines after the cursor. If you have `crossFileContext` turned on (it's off by default), snippets from your other open tabs and recently saved files are also included as extra context blocks, up to the configured token budget.
+
+The request is sent to whichever AI backend you've configured, wrapped in a `Promise.race` against a timeout so a hung request doesn't leave you waiting forever.
+
+When the response comes back, the raw text passes through a post-processing pipeline before it ever shows up in your editor:
+
+- **Quality gate** — completions shorter than 3 characters, or containing git diff markers, markdown headers, or long repeated-character runs are thrown away immediately.
+- **Clean** — markdown fences, stray backticks, and XML wrapper tags are stripped.
+- **Prefix overlap** — if the model accidentally echoed back text that's already in front of your cursor, that part is removed.
+- **Indent truncation** — the completion is cut off at scope exit (a dedent), unless the next thing is a continuation keyword like `else`, `elif`, `catch`, or `finally`.
+- **Suffix overlap** — if the last line of the completion duplicates the first line that already follows your cursor, the duplicate is trimmed.
+- **Duplicate check** — if the suggestion is identical to something already on a nearby line (within 5 lines either way), it's discarded rather than shown.
 
 ### Backends
 
-**`claude` (default)** — Keeps a persistent subprocess warm via the Claude Agent SDK (streaming input mode) to minimise latency after the initial cold start. Requires Claude Code CLI installed and authenticated. No API key needed.
+**`claude` (default)** keeps a persistent subprocess alive using the Claude Agent SDK's streaming input mode. This means after the first cold start the subprocess stays warm, so subsequent completions are noticeably faster. It uses your existing Claude Code authentication — no separate API key.
 
-**`openai-compatible`** — Makes standard HTTP requests to `/v1/chat/completions`. Works with Ollama, LM Studio, OpenAI, or any compatible server. Controlled by `apiBaseUrl`, `apiKey`, and `model`.
+**`openai-compatible`** sends standard HTTP requests to `/v1/chat/completions`. This works with Ollama, LM Studio, plain OpenAI, or any server that speaks the same protocol. You control it through the `apiBaseUrl`, `apiKey`, and `model` settings.
 
 ## Settings
 
-All settings are under `claude-autocomplete.*` in VS Code settings.
+All settings live under the `claude-autocomplete.*` namespace in VS Code. The quickest way to reach them is to open the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`), type "Open User Settings (JSON)", and add whichever keys you want to change.
+
+The two settings most people need to touch first are `provider` (to switch away from the Claude backend) and `model` (to pick a faster or more capable model). Everything else has sensible defaults you can leave alone until you have a reason to tune them.
 
 | Setting | Default | Description |
 |---|---|---|
@@ -106,6 +118,8 @@ For OpenAI itself:
 ```
 
 ## Development
+
+During development, `npm run watch` keeps the build up to date as you edit files, and pressing F5 in VS Code opens an Extension Development Host where your changes take effect immediately.
 
 ```bash
 npm run watch       # rebuild on changes
