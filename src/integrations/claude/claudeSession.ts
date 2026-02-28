@@ -47,6 +47,9 @@ type PromptResolver = {
   resolve: () => void;
 };
 
+const VALIDATE_PROMPT = (originalPrompt: string, raw: string) =>
+  `Here is the code context you were completing:\n${originalPrompt}\n\nYour completion was:\n${raw}\n\nCheck only for formatting problems: markdown fences, backtick wrappers, XML tags, or explanatory prose mixed into code. If the completion is clean insertable code, output it unchanged. If it has formatting problems, output the corrected version. Only output exactly SKIP if the completion is empty or pure prose with no code value.`;
+
 /**
  * Persistent Claude session using streaming input mode.
  * Keeps the subprocess warm between requests for ~2-3s latency
@@ -66,7 +69,14 @@ export class ClaudeSession implements AIProvider {
    */
   private drainPromise: Promise<void> | null = null;
 
-  constructor(private config: Config) {}
+  /** Lazy validator session used for Turn 2. Uses validationModel. */
+  private validator: ClaudeSession | null = null;
+
+  constructor(private config: Config, private readonly modelOverride?: string) {}
+
+  private get effectiveModel(): string {
+    return this.modelOverride ?? this.config.model;
+  }
 
   /**
    * Start the persistent session
@@ -118,7 +128,7 @@ export class ClaudeSession implements AIProvider {
     this.outputIterator = query({
       prompt: inputStream,
       options: {
-        model: this.config.model,
+        model: this.effectiveModel,
         maxTurns: 1,
         allowedTools: [],
         systemPrompt: this.getSystemPrompt(),
@@ -144,11 +154,107 @@ export class ClaudeSession implements AIProvider {
   }
 
   /**
+   * Send one message and collect the full response text up to the next
+   * "result" boundary. Handles cancellation by draining in the background.
+   */
+  private async _sendAndReceive(
+    content: string,
+    token: vscode.CancellationToken
+  ): Promise<{ text: string; partial: boolean }> {
+    if (!this.outputIterator || !this.isReady) {
+      await this.start();
+    }
+
+    if (token.isCancellationRequested) {
+      return { text: "", partial: true };
+    }
+
+    const userMessage: SDKUserMessage = {
+      type: "user",
+      session_id: this.sessionId ?? "",
+      message: {
+        role: "user",
+        content,
+      },
+      parent_tool_use_id: null,
+    };
+
+    // Push the message into the input stream
+    if (this.inputResolve) {
+      const resolve = this.inputResolve;
+      this.inputResolve = null;
+      resolve({ value: userMessage, done: false });
+    } else {
+      await new Promise<void>((resolve) => {
+        this.promptQueue.push({ message: userMessage, resolve });
+      });
+    }
+
+    // Collect response messages
+    let accumulated = "";
+    const startTime = Date.now();
+
+    try {
+      while (true) {
+        if (token.isCancellationRequested) {
+          this.drainPromise = this.drainToResult();
+          return { text: accumulated.trim(), partial: true };
+        }
+
+        const next = await this.outputIterator!.next();
+        if (next.done) {
+          break;
+        }
+
+        const message = next.value;
+
+        if (message.type === "stream_event") {
+          const delta = (message as any).event?.delta;
+          if (delta?.type === "text_delta" && typeof delta.text === "string") {
+            accumulated += delta.text;
+          }
+        } else if (message.type === "assistant") {
+          const content = (message as any).message?.content;
+          if (Array.isArray(content)) {
+            for (const block of content) {
+              if (block.type === "text") {
+                accumulated = block.text;
+              }
+            }
+          }
+        } else if (message.type === "result") {
+          const elapsed = Date.now() - startTime;
+          log(`Session response (${elapsed}ms): ${accumulated.length} chars`);
+          break;
+        }
+      }
+    } catch (err) {
+      logError("Error reading session response", err);
+      this.reset();
+      throw new ClaudeCliError("Session error", err);
+    }
+
+    return { text: accumulated.trim(), partial: token.isCancellationRequested };
+  }
+
+  /**
+   * Run the validation turn on a raw completion. Used by the parent session
+   * to call into the validator's warm session.
+   */
+  async validate(originalPrompt: string, raw: string, token: vscode.CancellationToken): Promise<string> {
+    if (this.drainPromise) {
+      await this.drainPromise;
+      this.drainPromise = null;
+    }
+    const result = await this._sendAndReceive(VALIDATE_PROMPT(originalPrompt, raw), token);
+    return result.partial ? "" : result.text;
+  }
+
+  /**
    * Send a completion request and collect the response.
    *
-   * When a request is cancelled mid-stream, we drain the output iterator to
-   * the next "result" boundary in the background. Any subsequent call awaits
-   * that drain before sending a new message, keeping the iterator clean.
+   * When validateCompletions is enabled a second lightweight turn is sent to
+   * the validator session (haiku by default) to confirm or correct the output.
    */
   async getCompletion(
     prompt: string,
@@ -170,76 +276,29 @@ export class ClaudeSession implements AIProvider {
       return { text: "", partial: false };
     }
 
-    const userMessage: SDKUserMessage = {
-      type: "user",
-      session_id: this.sessionId ?? "",
-      message: {
-        role: "user",
-        content: prompt,
-      },
-      parent_tool_use_id: null,
-    };
-
-    // Push the message into the input stream
-    if (this.inputResolve) {
-      const resolve = this.inputResolve;
-      this.inputResolve = null;
-      resolve({ value: userMessage, done: false });
-    } else {
-      await new Promise<void>((resolve) => {
-        this.promptQueue.push({ message: userMessage, resolve });
-      });
+    // Turn 1 — Generate
+    const turn1 = await this._sendAndReceive(prompt, token);
+    if (turn1.partial || turn1.text.trim() === "SKIP") {
+      return { text: "", partial: turn1.partial };
     }
 
-    // Collect response messages. Check cancellation before each blocking
-    // read so we can drain the iterator in the background and return early.
-    let accumulated = "";
-    const startTime = Date.now();
-
-    try {
-      while (true) {
-        // Check cancellation before blocking on the next message.
-        if (token.isCancellationRequested) {
-          this.drainPromise = this.drainToResult();
-          return { text: accumulated.trim(), partial: true };
-        }
-
-        const next = await this.outputIterator!.next();
-        if (next.done) {
-          break;
-        }
-
-        const message = next.value;
-
-        if (message.type === "stream_event") {
-          const delta = (message as any).event?.delta;
-          if (delta?.type === "text_delta" && typeof delta.text === "string") {
-            accumulated += delta.text;
-          }
-        } else if (message.type === "assistant") {
-          // Full assistant message — extract text content
-          const content = (message as any).message?.content;
-          if (Array.isArray(content)) {
-            for (const block of content) {
-              if (block.type === "text") {
-                accumulated = block.text;
-              }
-            }
-          }
-        } else if (message.type === "result") {
-          const elapsed = Date.now() - startTime;
-          log(`Session response (${elapsed}ms): ${accumulated.length} chars`);
-          break;
-        }
+    // Turn 2 — Validate / Correct
+    if (this.config.validateCompletions && !token.isCancellationRequested) {
+      // Lazily create the validator session with the configured validation model
+      if (!this.validator) {
+        this.validator = new ClaudeSession(this.config, this.config.validationModel);
       }
-    } catch (err) {
-      logError("Error reading session response", err);
-      // Session may be dead, reset
-      this.reset();
-      throw new ClaudeCliError("Session error", err);
+
+      const validated = await this.validator.validate(prompt, turn1.text, token);
+
+      if (token.isCancellationRequested || validated.trim() === "SKIP" || validated === "") {
+        return { text: "", partial: token.isCancellationRequested };
+      }
+
+      return { text: validated.trim(), partial: false };
     }
 
-    return { text: accumulated.trim(), partial: token.isCancellationRequested };
+    return { text: turn1.text, partial: false };
   }
 
   /**
@@ -276,7 +335,8 @@ RULES:
 3. NEVER repeat text from <prefix> or <suffix>. Only output NEW code.
 4. Prefer short completions (1-3 lines). Complete the current statement first.
 5. Match existing indentation and style exactly.
-6. If completing a partial token (e.g. prefix ends with "ret"), continue it (e.g. "urn a + b").`;
+6. If completing a partial token (e.g. prefix ends with "ret"), continue it (e.g. "urn a + b").
+7. If no insertion is appropriate, output exactly: SKIP`;
   }
 
   /**
@@ -294,9 +354,16 @@ RULES:
     this.promptQueue = [];
     this.abortController = null;
     this.drainPromise = null;
+    if (this.validator) {
+      this.validator.reset();
+    }
   }
 
   dispose(): void {
     this.reset();
+    if (this.validator) {
+      this.validator.dispose();
+      this.validator = null;
+    }
   }
 }

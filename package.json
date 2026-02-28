@@ -132,6 +132,16 @@
           "minimum": 100,
           "maximum": 2000,
           "description": "Approximate token budget for cross-file context snippets. Only used when crossFileContext is enabled."
+        },
+        "claude-autocomplete.validateCompletions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run a second validation pass using a fast small model to verify and correct completions. Adds ~100-200ms latency."
+        },
+        "claude-autocomplete.validationModel": {
+          "type": "string",
+          "default": "claude-haiku-4-5-20251001",
+          "description": "Model used for the validation pass. Defaults to haiku for low latency."
         }
       }
     },

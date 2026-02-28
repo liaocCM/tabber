@@ -17,6 +17,8 @@ export interface Config {
   triggerMode: "automatic" | "manual";
   crossFileContext: boolean;
   crossFileContextTokens: number;
+  validateCompletions: boolean;
+  validationModel: string;
 }
 
 const SECTION = "claude-autocomplete";
@@ -40,6 +42,8 @@ export function getConfig(): Config {
     triggerMode: cfg.get<"automatic" | "manual">("triggerMode", "automatic"),
     crossFileContext: cfg.get<boolean>("crossFileContext", false),
     crossFileContextTokens: cfg.get<number>("crossFileContextTokens", 500),
+    validateCompletions: cfg.get<boolean>("validateCompletions", true),
+    validationModel: cfg.get<string>("validationModel", "claude-haiku-4-5-20251001"),
   };
 }
 
