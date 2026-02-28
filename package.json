@@ -25,6 +25,29 @@
           "default": true,
           "description": "Enable or disable Claude inline completions"
         },
+        "claude-autocomplete.provider": {
+          "type": "string",
+          "default": "claude",
+          "enum": [
+            "claude",
+            "openai-compatible"
+          ],
+          "enumDescriptions": [
+            "Use the Claude Code CLI session (requires Claude Code subscription)",
+            "Use any OpenAI-compatible API (local models, OpenAI, etc.)"
+          ],
+          "description": "AI backend to use for completions"
+        },
+        "claude-autocomplete.apiBaseUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Base URL for the OpenAI-compatible API (e.g. http://localhost:11434 for Ollama). Only used when provider is openai-compatible."
+        },
+        "claude-autocomplete.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "API key for the OpenAI-compatible provider. Leave empty if not required (e.g. local Ollama). Only used when provider is openai-compatible."
+        },
         "claude-autocomplete.model": {
           "type": "string",
           "default": "sonnet",
@@ -37,7 +60,7 @@
         },
         "claude-autocomplete.debounceMs": {
           "type": "number",
-          "default": 500,
+          "default": 250,
           "minimum": 100,
           "maximum": 2000,
           "description": "Debounce delay in milliseconds before triggering completion"
@@ -97,6 +120,18 @@
             "manual"
           ],
           "description": "Trigger mode: automatic on typing or manual via command"
+        },
+        "claude-autocomplete.crossFileContext": {
+          "type": "boolean",
+          "default": false,
+          "description": "(Experimental) Include snippets from other open tabs and recently saved files in the prompt to improve cross-file completions"
+        },
+        "claude-autocomplete.crossFileContextTokens": {
+          "type": "number",
+          "default": 500,
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Approximate token budget for cross-file context snippets. Only used when crossFileContext is enabled."
         }
       }
     },

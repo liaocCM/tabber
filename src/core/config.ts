@@ -2,7 +2,10 @@ import * as vscode from "vscode";
 
 export interface Config {
   enabled: boolean;
+  provider: "claude" | "openai-compatible";
   model: string;
+  apiBaseUrl: string;
+  apiKey: string;
   debounceMs: number;
   timeoutMs: number;
   partialResultMs: number;
@@ -12,6 +15,8 @@ export interface Config {
   maxRequestsPerMinute: number;
   cliPath: string;
   triggerMode: "automatic" | "manual";
+  crossFileContext: boolean;
+  crossFileContextTokens: number;
 }
 
 const SECTION = "claude-autocomplete";
@@ -20,8 +25,11 @@ export function getConfig(): Config {
   const cfg = vscode.workspace.getConfiguration(SECTION);
   return {
     enabled: cfg.get<boolean>("enabled", true),
+    provider: cfg.get<"claude" | "openai-compatible">("provider", "claude"),
     model: cfg.get<string>("model", "sonnet"),
-    debounceMs: cfg.get<number>("debounceMs", 500),
+    apiBaseUrl: cfg.get<string>("apiBaseUrl", ""),
+    apiKey: cfg.get<string>("apiKey", ""),
+    debounceMs: cfg.get<number>("debounceMs", 250),
     timeoutMs: cfg.get<number>("timeoutMs", 15000),
     partialResultMs: cfg.get<number>("partialResultMs", 3000),
     maxPrefixLines: cfg.get<number>("maxPrefixLines", 100),
@@ -30,6 +38,8 @@ export function getConfig(): Config {
     maxRequestsPerMinute: cfg.get<number>("maxRequestsPerMinute", 60),
     cliPath: cfg.get<string>("cliPath", "claude"),
     triggerMode: cfg.get<"automatic" | "manual">("triggerMode", "automatic"),
+    crossFileContext: cfg.get<boolean>("crossFileContext", false),
+    crossFileContextTokens: cfg.get<number>("crossFileContextTokens", 500),
   };
 }
 

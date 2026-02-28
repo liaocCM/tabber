@@ -1,10 +1,14 @@
 import * as vscode from "vscode";
 import { getConfig, Config } from "./config";
-import { ClaudeSession, ClaudeCliError } from "./claudeSession";
 import { buildPrompt, shouldSkipPosition } from "./promptBuilder";
 import * as cache from "./cache";
 import * as statusBar from "./statusBar";
 import { log, logError } from "./logger";
+import {
+  AIProvider,
+  AIProviderError,
+  createAIProvider,
+} from "../integrations/aiProvider";
 
 // Rate limiter: track request timestamps
 const requestTimestamps: number[] = [];
@@ -20,6 +24,21 @@ function isRateLimited(config: Config): boolean {
 
 function recordRequest(): void {
   requestTimestamps.push(Date.now());
+}
+
+/**
+ * Filter out low-quality completions before displaying them.
+ * Catches git diff markers, markdown headers, and degenerate repeated tokens.
+ */
+export function isLowQuality(text: string): boolean {
+  if (text.trim().length < 3) {
+    return true;
+  }
+  // Bad patterns: git diff markers, markdown headers, repeated tokens (7+ of same char)
+  if (/^[+\-]{3}|^#{1,6}\s|(.)\1{6,}/.test(text)) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -153,8 +172,10 @@ export function removeSuffixOverlap(completion: string, suffix: string): string 
   const completionLines = completion.split("\n");
   const lastLine = completionLines[completionLines.length - 1].trim();
 
-  // If last line of completion matches first line of suffix, remove it
-  if (lastLine && lastLine === suffixFirstLine) {
+  // If last line of completion matches first line of suffix, remove it —
+  // but only when there are other lines to keep; don't erase a single-line
+  // completion that the model correctly predicted.
+  if (lastLine && lastLine === suffixFirstLine && completionLines.length > 1) {
     completionLines.pop();
     return completionLines.join("\n");
   }
@@ -193,11 +214,16 @@ function isDuplicate(
   return false;
 }
 
-export class ClaudeCompletionProvider
+export class AutocompleteProvider
   implements vscode.InlineCompletionItemProvider
 {
   private pendingAbort: AbortController | undefined;
-  private session: ClaudeSession | null = null;
+  private aiProvider: AIProvider | null = null;
+  private getRecentFiles: () => string[];
+
+  constructor(getRecentFiles: () => string[] = () => []) {
+    this.getRecentFiles = getRecentFiles;
+  }
 
   async provideInlineCompletionItems(
     document: vscode.TextDocument,
@@ -248,19 +274,34 @@ export class ClaudeCompletionProvider
     }
 
     // Build prompt and check cache
-    const prompt = buildPrompt(document, position, config);
-    const cacheKey = cache.buildCacheKey(
-      document.languageId,
-      document.getText(
-        new vscode.Range(new vscode.Position(0, 0), position)
-      ),
-      document.getText(
-        new vscode.Range(
-          position,
-          new vscode.Position(document.lineCount - 1, Number.MAX_SAFE_INTEGER)
-        )
+    const currentPrefix = document.getText(
+      new vscode.Range(new vscode.Position(0, 0), position)
+    );
+    const currentSuffix = document.getText(
+      new vscode.Range(
+        position,
+        new vscode.Position(document.lineCount - 1, Number.MAX_SAFE_INTEGER)
       )
     );
+    const prompt = buildPrompt(document, position, config, this.getRecentFiles());
+    const cacheKey = cache.buildCacheKey(
+      document.languageId,
+      currentPrefix,
+      currentSuffix
+    );
+
+    // Forward-typing cache reuse: if the user typed ahead into a cached completion,
+    // return the remainder without a new API call.
+    const forwardMatch = cache.findForwardMatch(currentPrefix);
+    if (forwardMatch) {
+      log("Forward cache hit");
+      return [
+        new vscode.InlineCompletionItem(
+          forwardMatch,
+          new vscode.Range(position, position)
+        ),
+      ];
+    }
 
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -277,14 +318,25 @@ export class ClaudeCompletionProvider
     statusBar.setLoading();
     recordRequest();
     const startTime = Date.now();
-    log("Sending request to Claude session...");
+    log(`Sending request via ${config.provider} provider...`);
 
-    if (!this.session) {
-      this.session = new ClaudeSession(config);
+    if (!this.aiProvider) {
+      this.aiProvider = createAIProvider(config);
     }
 
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
     try {
-      const result = await this.session.getCompletion(prompt, token);
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutHandle = setTimeout(
+          () => reject(new Error("timeout")),
+          config.timeoutMs
+        );
+      });
+      const result = await Promise.race([
+        this.aiProvider.getCompletion(prompt, token),
+        timeoutPromise,
+      ]);
+      clearTimeout(timeoutHandle);
       const elapsed = Date.now() - startTime;
       statusBar.setIdle();
 
@@ -294,8 +346,8 @@ export class ClaudeCompletionProvider
       }
 
       let cleaned = cleanCompletion(result.text);
-      if (!cleaned) {
-        log(`Empty after cleanup (${elapsed}ms)`);
+      if (!cleaned || isLowQuality(cleaned)) {
+        log(`Empty or low quality after cleanup (${elapsed}ms)`);
         return [];
       }
 
@@ -342,7 +394,7 @@ export class ClaudeCompletionProvider
         return [];
       }
 
-      cache.set(cacheKey, cleaned);
+      cache.set(cacheKey, cleaned, currentPrefix);
 
       log(
         `Completion (${elapsed}ms): ${cleaned.length} chars${result.partial ? " (partial)" : ""} → "${cleaned.slice(0, 80)}${cleaned.length > 80 ? "..." : ""}"`
@@ -355,8 +407,14 @@ export class ClaudeCompletionProvider
         ),
       ];
     } catch (err) {
-      if (err instanceof ClaudeCliError) {
-        logError("Claude CLI error", err);
+      clearTimeout(timeoutHandle);
+      if (err instanceof Error && err.message === "timeout") {
+        log(`Request timed out after ${config.timeoutMs}ms`);
+        statusBar.setIdle();
+        return [];
+      }
+      if (err instanceof AIProviderError) {
+        logError("AI provider error", err);
         statusBar.setError(err.message);
       } else {
         logError("Unexpected error", err);
@@ -368,8 +426,8 @@ export class ClaudeCompletionProvider
   }
 
   dispose(): void {
-    this.session?.dispose();
-    this.session = null;
+    this.aiProvider?.dispose();
+    this.aiProvider = null;
   }
 
   private debounce(

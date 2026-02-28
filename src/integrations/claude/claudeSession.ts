@@ -4,8 +4,10 @@ import * as vscode from "vscode";
 import { homedir } from "os";
 import { join, dirname } from "path";
 import { existsSync } from "fs";
-import { Config } from "./config";
-import { log, logError } from "./logger";
+import { Config } from "../../core/config";
+import { log, logError } from "../../core/logger";
+import { AIProvider } from "../aiProvider";
+import { AIProviderError, CompletionResult } from "../types";
 
 /**
  * Ensure common binary paths are in PATH for the subprocess.
@@ -33,17 +35,9 @@ function ensurePath(currentPath: string): string {
   return currentPath;
 }
 
-export interface CompletionResult {
-  text: string;
-  partial: boolean;
-}
-
-export class ClaudeCliError extends Error {
-  constructor(
-    message: string,
-    public readonly cause?: unknown
-  ) {
-    super(message);
+export class ClaudeCliError extends AIProviderError {
+  constructor(message: string, cause?: unknown) {
+    super(message, cause);
     this.name = "ClaudeCliError";
   }
 }
@@ -58,7 +52,7 @@ type PromptResolver = {
  * Keeps the subprocess warm between requests for ~2-3s latency
  * instead of ~12s cold start each time.
  */
-export class ClaudeSession {
+export class ClaudeSession implements AIProvider {
   private outputIterator: AsyncGenerator<SDKMessage, void> | null = null;
   private promptQueue: PromptResolver[] = [];
   private inputResolve: ((value: IteratorResult<SDKUserMessage, void>) => void) | null = null;

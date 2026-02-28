@@ -2,9 +2,21 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "type": "npm",
-      "script": "build",
+      "label": "build",
+      "type": "shell",
+      "command": "/Users/tex/.nvm/versions/node/v25.3.0/bin/npm run build",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "watch",
+      "type": "shell",
+      "command": "/Users/tex/.nvm/versions/node/v25.3.0/bin/npm run watch",
       "group": "build",
+      "isBackground": true,
       "problemMatcher": []
     }
   ]

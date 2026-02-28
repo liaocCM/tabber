@@ -1,11 +1,14 @@
 import * as vscode from "vscode";
-import { ClaudeCompletionProvider } from "./completionProvider";
-import { getConfig, onConfigChange } from "./config";
-import * as statusBar from "./statusBar";
-import * as cache from "./cache";
-import { log, dispose as disposeLogger } from "./logger";
+import { AutocompleteProvider } from "./core/completionProvider";
+import { getConfig, onConfigChange } from "./core/config";
+import * as statusBar from "./core/statusBar";
+import * as cache from "./core/cache";
+import { log, dispose as disposeLogger } from "./core/logger";
 
-let provider: ClaudeCompletionProvider | undefined;
+let provider: AutocompleteProvider | undefined;
+
+const recentSavedFiles: string[] = [];
+const MAX_RECENT_FILES = 5;
 
 export function activate(context: vscode.ExtensionContext) {
   log("Claude Autocomplete activating...");
@@ -20,8 +23,22 @@ export function activate(context: vscode.ExtensionContext) {
     statusBar.setDisabled();
   }
 
+  // Track recently saved files for cross-file context
+  const saveListener = vscode.workspace.onDidSaveTextDocument((doc) => {
+    const uri = doc.uri.toString();
+    const idx = recentSavedFiles.indexOf(uri);
+    if (idx !== -1) {
+      recentSavedFiles.splice(idx, 1);
+    }
+    recentSavedFiles.unshift(uri);
+    if (recentSavedFiles.length > MAX_RECENT_FILES) {
+      recentSavedFiles.pop();
+    }
+  });
+  context.subscriptions.push(saveListener);
+
   // Register completion provider
-  provider = new ClaudeCompletionProvider();
+  provider = new AutocompleteProvider(() => recentSavedFiles);
   const providerDisposable = vscode.languages.registerInlineCompletionItemProvider(
     { pattern: "**" },
     provider
@@ -60,14 +77,14 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Config change listener
   const configListener = onConfigChange((newConfig) => {
-    log("Configuration changed, resetting session");
+    log("Configuration changed, resetting provider");
     if (newConfig.enabled) {
       statusBar.setIdle();
     } else {
       statusBar.setDisabled();
     }
     cache.clear();
-    // Reset session on config change (model may have changed)
+    // Reset provider on config change (model or provider may have changed)
     provider?.dispose();
   });
   context.subscriptions.push(configListener);
