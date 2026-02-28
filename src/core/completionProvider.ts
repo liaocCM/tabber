@@ -337,6 +337,15 @@ export class AutocompleteProvider
         timeoutPromise,
       ]);
       clearTimeout(timeoutHandle);
+
+      // Discard if the user typed while the request was in-flight.
+      // The debounce check above only guards against typing during the wait
+      // period; fast (cached) responses can still arrive after the cursor moved.
+      if (token.isCancellationRequested) {
+        statusBar.setIdle();
+        return [];
+      }
+
       const elapsed = Date.now() - startTime;
       statusBar.setIdle();
 
