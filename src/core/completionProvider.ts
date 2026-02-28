@@ -19,7 +19,11 @@ function isRateLimited(config: Config): boolean {
   while (requestTimestamps.length > 0 && requestTimestamps[0] < windowStart) {
     requestTimestamps.shift();
   }
-  return requestTimestamps.length >= config.maxRequestsPerMinute;
+  if (requestTimestamps.length >= config.maxRequestsPerMinute) {
+    log(`Rate limited: ${requestTimestamps.length} requests in the last 60s (max ${config.maxRequestsPerMinute})`);
+    return true;
+  }
+  return false;
 }
 
 function recordRequest(): void {
@@ -34,8 +38,8 @@ export function isLowQuality(text: string): boolean {
   if (text.trim().length < 3) {
     return true;
   }
-  // Bad patterns: git diff markers, markdown headers, repeated tokens (7+ of same char)
-  if (/^[+\-]{3}|^#{1,6}\s|(.)\1{6,}/.test(text)) {
+  // Bad patterns: git diff markers, markdown headers, repeated non-whitespace tokens (7+)
+  if (/^[+\-]{3}|^#{1,6}\s|([^ \t])\1{6,}/.test(text)) {
     return true;
   }
   return false;
@@ -238,7 +242,6 @@ function isDuplicate(
 export class AutocompleteProvider
   implements vscode.InlineCompletionItemProvider
 {
-  private pendingAbort: AbortController | undefined;
   private aiProvider: AIProvider | null = null;
   private getRecentFiles: () => string[];
 
@@ -282,12 +285,6 @@ export class AutocompleteProvider
       return [];
     }
 
-    // Cancel pending request
-    if (this.pendingAbort) {
-      this.pendingAbort.abort();
-    }
-    this.pendingAbort = new AbortController();
-
     // Debounce
     await this.debounce(config.debounceMs, token);
     if (token.isCancellationRequested) {
@@ -313,7 +310,11 @@ export class AutocompleteProvider
 
     // Forward-typing cache reuse: if the user typed ahead into a cached completion,
     // return the remainder without a new API call.
-    const forwardMatch = cache.findForwardMatch(currentPrefix);
+    const forwardMatch = cache.findForwardMatch(
+      currentPrefix,
+      document.languageId,
+      document.uri.toString()
+    );
     if (forwardMatch) {
       log("Forward cache hit");
       return [
@@ -432,7 +433,7 @@ export class AutocompleteProvider
         return [];
       }
 
-      cache.set(cacheKey, cleaned, currentPrefix);
+      cache.set(cacheKey, cleaned, currentPrefix, document.languageId, document.uri.toString());
 
       log(
         `Completion (${elapsed}ms): ${cleaned.length} chars${result.partial ? " (partial)" : ""} → "${cleaned.slice(0, 80)}${cleaned.length > 80 ? "..." : ""}"`

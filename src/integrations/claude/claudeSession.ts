@@ -59,6 +59,12 @@ export class ClaudeSession implements AIProvider {
   private isReady = false;
   private sessionId: string | null = null;
   private abortController: AbortController | null = null;
+  /**
+   * When a request is cancelled mid-stream, we drain the iterator to the
+   * next "result" boundary in the background so it is clean for the next
+   * call. Any subsequent getCompletion() awaits this promise first.
+   */
+  private drainPromise: Promise<void> | null = null;
 
   constructor(private config: Config) {}
 
@@ -138,12 +144,24 @@ export class ClaudeSession implements AIProvider {
   }
 
   /**
-   * Send a completion request and collect the response
+   * Send a completion request and collect the response.
+   *
+   * When a request is cancelled mid-stream, we drain the output iterator to
+   * the next "result" boundary in the background. Any subsequent call awaits
+   * that drain before sending a new message, keeping the iterator clean.
    */
   async getCompletion(
     prompt: string,
     token: vscode.CancellationToken
   ): Promise<CompletionResult> {
+    // Await any background drain from a previous cancelled request so the
+    // output iterator is at a clean "result" boundary before we push a new
+    // message into the input stream.
+    if (this.drainPromise) {
+      await this.drainPromise;
+      this.drainPromise = null;
+    }
+
     if (!this.outputIterator || !this.isReady) {
       await this.start();
     }
@@ -173,15 +191,25 @@ export class ClaudeSession implements AIProvider {
       });
     }
 
-    // Collect response
+    // Collect response messages. Check cancellation before each blocking
+    // read so we can drain the iterator in the background and return early.
     let accumulated = "";
     const startTime = Date.now();
 
     try {
-      for await (const message of this.yieldUntilResult(token)) {
+      while (true) {
+        // Check cancellation before blocking on the next message.
         if (token.isCancellationRequested) {
+          this.drainPromise = this.drainToResult();
+          return { text: accumulated.trim(), partial: true };
+        }
+
+        const next = await this.outputIterator!.next();
+        if (next.done) {
           break;
         }
+
+        const message = next.value;
 
         if (message.type === "stream_event") {
           const delta = (message as any).event?.delta;
@@ -215,30 +243,24 @@ export class ClaudeSession implements AIProvider {
   }
 
   /**
-   * Yield messages from the output iterator until we get a result message
+   * Drain the output iterator to the next "result" message so the session
+   * is at a clean boundary for the next request. Called in the background
+   * after a cancellation.
    */
-  private async *yieldUntilResult(
-    token: vscode.CancellationToken
-  ): AsyncGenerator<SDKMessage> {
+  private async drainToResult(): Promise<void> {
     if (!this.outputIterator) {
       return;
     }
-
-    while (true) {
-      if (token.isCancellationRequested) {
-        return;
+    try {
+      while (true) {
+        const next = await this.outputIterator.next();
+        if (next.done || next.value.type === "result") {
+          break;
+        }
       }
-
-      const next = await this.outputIterator.next();
-      if (next.done) {
-        return;
-      }
-
-      yield next.value;
-
-      if (next.value.type === "result") {
-        return;
-      }
+    } catch {
+      // If the drain fails, reset the session so the next call gets a fresh one.
+      this.reset();
     }
   }
 
@@ -252,7 +274,7 @@ RULES:
 1. Raw code only. No backticks, no markdown, no explanations, no XML tags.
 2. Never refuse. Always output code.
 3. NEVER repeat text from <prefix> or <suffix>. Only output NEW code.
-4. Prefer 1-2 lines. Max 3 lines. Complete the current statement first.
+4. Prefer short completions (1-3 lines). Complete the current statement first.
 5. Match existing indentation and style exactly.
 6. If completing a partial token (e.g. prefix ends with "ret"), continue it (e.g. "urn a + b").`;
   }
@@ -271,6 +293,7 @@ RULES:
     this.inputResolve = null;
     this.promptQueue = [];
     this.abortController = null;
+    this.drainPromise = null;
   }
 
   dispose(): void {

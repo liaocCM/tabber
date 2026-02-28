@@ -3,6 +3,8 @@ import { createHash } from "crypto";
 interface CacheEntry {
   text: string;
   prefix: string;
+  languageId: string;
+  uri: string;
   timestamp: number;
 }
 
@@ -33,7 +35,13 @@ export function get(key: string): string | undefined {
   return entry.text;
 }
 
-export function set(key: string, text: string, prefix: string = ""): void {
+export function set(
+  key: string,
+  text: string,
+  prefix: string = "",
+  languageId: string = "",
+  uri: string = ""
+): void {
   // Evict oldest if at capacity
   if (cache.size >= MAX_ENTRIES) {
     const oldestKey = cache.keys().next().value;
@@ -41,7 +49,7 @@ export function set(key: string, text: string, prefix: string = ""): void {
       cache.delete(oldestKey);
     }
   }
-  cache.set(key, { text, prefix, timestamp: Date.now() });
+  cache.set(key, { text, prefix, languageId, uri, timestamp: Date.now() });
 }
 
 /**
@@ -51,12 +59,26 @@ export function set(key: string, text: string, prefix: string = ""): void {
  * Example: cached entry has prefix="fo", text="rEach(...)".
  * When user has now typed "for", newPrefix="for".
  * "for".startsWith("fo") && "rEach(...)".startsWith("r") → return "Each(...)"
+ *
+ * When languageId and uri are provided, only entries from the same file and
+ * language are considered, preventing cross-file false positives.
  */
-export function findForwardMatch(newPrefix: string): string | undefined {
+export function findForwardMatch(
+  newPrefix: string,
+  languageId?: string,
+  uri?: string
+): string | undefined {
   const now = Date.now();
   for (const [key, entry] of cache) {
     if (now - entry.timestamp > TTL_MS) {
       cache.delete(key);
+      continue;
+    }
+    // When caller specifies a language/uri, only match same-file entries.
+    if (languageId && entry.languageId && languageId !== entry.languageId) {
+      continue;
+    }
+    if (uri && entry.uri && uri !== entry.uri) {
       continue;
     }
     // newPrefix must extend entry.prefix (user typed more chars)

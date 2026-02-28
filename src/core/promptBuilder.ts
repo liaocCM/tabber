@@ -47,7 +47,8 @@ export function shouldSkipPosition(
   // Skip if cursor is inside a string literal (odd number of unescaped quotes before cursor)
   const doubleQuotes = (textBeforeCursor.match(/(?<!\\)"/g) ?? []).length;
   const singleQuotes = (textBeforeCursor.match(/(?<!\\)'/g) ?? []).length;
-  if (doubleQuotes % 2 === 1 || singleQuotes % 2 === 1) {
+  const backticks = (textBeforeCursor.match(/(?<!\\)`/g) ?? []).length;
+  if (doubleQuotes % 2 === 1 || singleQuotes % 2 === 1 || backticks % 2 === 1) {
     return true;
   }
 
