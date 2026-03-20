@@ -1,8 +1,8 @@
 > 📖 [English](README.md)
 
-# Claude Autocomplete
+# Tabber
 
-這是一個讓 VS Code 擁有 AI 行內補全能力的擴充套件。你在打字的時候，它會悄悄地預測你接下來要寫什麼，並以幽靈文字的方式顯示出來——覺得建議對了，按 **Tab** 接受就好。
+Tabber 是一個讓 VS Code 擁有 AI 行內補全能力的擴充套件。你在打字的時候，它會悄悄地預測你接下來要寫什麼，並以幽靈文字的方式顯示出來——覺得建議對了，按 **Tab** 接受就好。
 
 預設使用你現有的 Claude Code 訂閱，不需要額外申請 API 金鑰。如果你想換成 Ollama、LM Studio 或 OpenAI，也可以很方便地切換。
 
@@ -20,8 +20,8 @@
 目前需要從原始碼建置。把專案 clone 下來、安裝相依套件、然後 build：
 
 ```bash
-git clone https://github.com/liaocCM/claude-vscode-autocomplete.git
-cd claude-vscode-autocomplete
+git clone https://github.com/liaocCM/tabber.git
+cd tabber
 npm install
 npm run build
 ```
@@ -42,7 +42,7 @@ code --install-extension claude-autocomplete-0.1.0.vsix
 | 動作 | 快速鍵 |
 |---|---|
 | 手動觸發補全 | `Alt+\` |
-| 切換啟用／停用 | 命令面板：「Claude Autocomplete: Toggle」 |
+| 切換啟用／停用 | 命令面板：「Tabber: Toggle」 |
 
 ## 運作原理
 

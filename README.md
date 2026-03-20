@@ -1,8 +1,8 @@
 > 📖 [繁體中文](README.zh-TW.md)
 
-# Claude Autocomplete
+# Tabber
 
-Claude Autocomplete is a VS Code extension that shows inline "ghost text" completions as you type, powered by Claude. If you already have a Claude Code subscription, it works immediately — no extra API keys or configuration needed. Prefer to run models locally? You can point it at Ollama, LM Studio, or any OpenAI-compatible endpoint instead.
+Tabber is a VS Code extension that shows inline "ghost text" completions as you type — just press **Tab** to accept. Powered by Claude, it works immediately with your existing Claude Code subscription. No extra API keys or configuration needed. Prefer to run models locally? Point it at Ollama, LM Studio, or any OpenAI-compatible endpoint instead.
 
 ## Prerequisites
 
@@ -18,8 +18,8 @@ Before you get started, make sure you have the following in place:
 Clone the repo, install dependencies, and build the extension:
 
 ```bash
-git clone https://github.com/liaocCM/claude-vscode-autocomplete.git
-cd claude-vscode-autocomplete
+git clone https://github.com/liaocCM/tabber.git
+cd tabber
 npm install
 npm run build
 ```
@@ -40,7 +40,7 @@ Once installed, completions appear automatically while you type — just press *
 | Action | Shortcut |
 |---|---|
 | Trigger completion manually | `Alt+\` |
-| Toggle enable/disable | Command Palette: "Claude Autocomplete: Toggle" |
+| Toggle enable/disable | Command Palette: "Tabber: Toggle" |
 
 ## How it works
 
