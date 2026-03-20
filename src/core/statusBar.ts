@@ -7,7 +7,7 @@ export function create(): vscode.StatusBarItem {
     vscode.StatusBarAlignment.Right,
     100
   );
-  statusBarItem.command = "claude-autocomplete.toggle";
+  statusBarItem.command = "tabber.toggle";
   setIdle();
   statusBarItem.show();
   return statusBarItem;
@@ -18,7 +18,7 @@ export function setIdle(): void {
     return;
   }
   statusBarItem.text = "$(sparkle) Claude";
-  statusBarItem.tooltip = "Claude Autocomplete (click to toggle)";
+  statusBarItem.tooltip = "Tabber (click to toggle)";
   statusBarItem.backgroundColor = undefined;
 }
 
@@ -27,7 +27,7 @@ export function setLoading(): void {
     return;
   }
   statusBarItem.text = "$(loading~spin) Claude";
-  statusBarItem.tooltip = "Claude Autocomplete: generating...";
+  statusBarItem.tooltip = "Tabber: generating...";
   statusBarItem.backgroundColor = undefined;
 }
 
@@ -36,7 +36,7 @@ export function setError(message: string): void {
     return;
   }
   statusBarItem.text = "$(error) Claude";
-  statusBarItem.tooltip = `Claude Autocomplete: ${message}`;
+  statusBarItem.tooltip = `Tabber: ${message}`;
   statusBarItem.backgroundColor = new vscode.ThemeColor(
     "statusBarItem.errorBackground"
   );
@@ -47,7 +47,7 @@ export function setDisabled(): void {
     return;
   }
   statusBarItem.text = "$(circle-slash) Claude";
-  statusBarItem.tooltip = "Claude Autocomplete (disabled, click to enable)";
+  statusBarItem.tooltip = "Tabber (disabled, click to enable)";
   statusBarItem.backgroundColor = undefined;
 }
 

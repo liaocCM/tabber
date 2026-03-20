@@ -9,10 +9,10 @@ import { AIProviderError, CompletionResult } from "../types";
  * or any API that implements the OpenAI chat completions spec.
  *
  * Configure via:
- *   claude-autocomplete.provider = "openai-compatible"
- *   claude-autocomplete.apiBaseUrl = "http://localhost:11434"  // e.g. Ollama
- *   claude-autocomplete.apiKey = "ollama"                      // placeholder if not required
- *   claude-autocomplete.model = "codellama"
+ *   tabber.provider = "openai-compatible"
+ *   tabber.apiBaseUrl = "http://localhost:11434"  // e.g. Ollama
+ *   tabber.apiKey = "ollama"                      // placeholder if not required
+ *   tabber.model = "codellama"
  */
 export class OpenAIProvider implements AIProvider {
   private readonly systemPrompt = `You are a fill-in-the-middle code completion engine.
@@ -37,7 +37,7 @@ RULES:
   ): Promise<CompletionResult> {
     if (!this.config.apiBaseUrl) {
       throw new AIProviderError(
-        "claude-autocomplete.apiBaseUrl must be set for the openai-compatible provider"
+        "tabber.apiBaseUrl must be set for the openai-compatible provider"
       );
     }
 

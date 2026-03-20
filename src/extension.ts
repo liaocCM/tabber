@@ -11,7 +11,7 @@ const recentSavedFiles: string[] = [];
 const MAX_RECENT_FILES = 5;
 
 export function activate(context: vscode.ExtensionContext) {
-  log("Claude Autocomplete activating...");
+  log("Tabber activating...");
 
   const config = getConfig();
 
@@ -47,18 +47,18 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Toggle command
   const toggleCmd = vscode.commands.registerCommand(
-    "claude-autocomplete.toggle",
+    "tabber.toggle",
     async () => {
       const current = getConfig().enabled;
       await vscode.workspace
-        .getConfiguration("claude-autocomplete")
+        .getConfiguration("tabber")
         .update("enabled", !current, vscode.ConfigurationTarget.Global);
       if (current) {
         statusBar.setDisabled();
-        vscode.window.showInformationMessage("Claude Autocomplete disabled");
+        vscode.window.showInformationMessage("Tabber disabled");
       } else {
         statusBar.setIdle();
-        vscode.window.showInformationMessage("Claude Autocomplete enabled");
+        vscode.window.showInformationMessage("Tabber enabled");
       }
     }
   );
@@ -66,7 +66,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Manual trigger command
   const triggerCmd = vscode.commands.registerCommand(
-    "claude-autocomplete.triggerCompletion",
+    "tabber.triggerCompletion",
     () => {
       vscode.commands.executeCommand(
         "editor.action.inlineSuggest.trigger"
@@ -89,7 +89,7 @@ export function activate(context: vscode.ExtensionContext) {
   });
   context.subscriptions.push(configListener);
 
-  log("Claude Autocomplete activated");
+  log("Tabber activated");
 }
 
 export function deactivate() {

@@ -1,6 +1,6 @@
 {
-  "name": "claude-autocomplete",
-  "displayName": "Claude Autocomplete",
+  "name": "tabber",
+  "displayName": "Tabber",
   "description": "Inline code completions powered by Claude, using your Claude Code subscription",
   "version": "0.1.0",
   "publisher": "texliao",
@@ -18,14 +18,14 @@
   "main": "./out/extension.js",
   "contributes": {
     "configuration": {
-      "title": "Claude Autocomplete",
+      "title": "Tabber",
       "properties": {
-        "claude-autocomplete.enabled": {
+        "tabber.enabled": {
           "type": "boolean",
           "default": true,
           "description": "Enable or disable Claude inline completions"
         },
-        "claude-autocomplete.provider": {
+        "tabber.provider": {
           "type": "string",
           "default": "claude",
           "enum": [
@@ -38,17 +38,17 @@
           ],
           "description": "AI backend to use for completions"
         },
-        "claude-autocomplete.apiBaseUrl": {
+        "tabber.apiBaseUrl": {
           "type": "string",
           "default": "",
           "description": "Base URL for the OpenAI-compatible API (e.g. http://localhost:11434 for Ollama). Only used when provider is openai-compatible."
         },
-        "claude-autocomplete.apiKey": {
+        "tabber.apiKey": {
           "type": "string",
           "default": "",
           "description": "API key for the OpenAI-compatible provider. Leave empty if not required (e.g. local Ollama). Only used when provider is openai-compatible."
         },
-        "claude-autocomplete.model": {
+        "tabber.model": {
           "type": "string",
           "default": "sonnet",
           "enum": [
@@ -58,61 +58,61 @@
           ],
           "description": "Claude model to use for completions"
         },
-        "claude-autocomplete.debounceMs": {
+        "tabber.debounceMs": {
           "type": "number",
           "default": 250,
           "minimum": 100,
           "maximum": 2000,
           "description": "Debounce delay in milliseconds before triggering completion"
         },
-        "claude-autocomplete.timeoutMs": {
+        "tabber.timeoutMs": {
           "type": "number",
           "default": 15000,
           "minimum": 3000,
           "maximum": 60000,
           "description": "Maximum time to wait for a completion response"
         },
-        "claude-autocomplete.partialResultMs": {
+        "tabber.partialResultMs": {
           "type": "number",
           "default": 3000,
           "minimum": 1000,
           "maximum": 10000,
           "description": "Time after which partial results are returned if stream is still active"
         },
-        "claude-autocomplete.maxPrefixLines": {
+        "tabber.maxPrefixLines": {
           "type": "number",
           "default": 100,
           "minimum": 10,
           "maximum": 500,
           "description": "Maximum lines before cursor to include in prompt (for large files)"
         },
-        "claude-autocomplete.maxSuffixLines": {
+        "tabber.maxSuffixLines": {
           "type": "number",
           "default": 50,
           "minimum": 5,
           "maximum": 200,
           "description": "Maximum lines after cursor to include in prompt (for large files)"
         },
-        "claude-autocomplete.smallFileThreshold": {
+        "tabber.smallFileThreshold": {
           "type": "number",
           "default": 500,
           "minimum": 100,
           "maximum": 5000,
           "description": "Files with fewer lines than this are sent in full"
         },
-        "claude-autocomplete.maxRequestsPerMinute": {
+        "tabber.maxRequestsPerMinute": {
           "type": "number",
           "default": 60,
           "minimum": 1,
           "maximum": 120,
           "description": "Maximum completion requests per minute (rate limiting)"
         },
-        "claude-autocomplete.cliPath": {
+        "tabber.cliPath": {
           "type": "string",
           "default": "claude",
           "description": "Path to the Claude CLI executable"
         },
-        "claude-autocomplete.triggerMode": {
+        "tabber.triggerMode": {
           "type": "string",
           "default": "automatic",
           "enum": [
@@ -121,29 +121,29 @@
           ],
           "description": "Trigger mode: automatic on typing or manual via command"
         },
-        "claude-autocomplete.crossFileContext": {
+        "tabber.crossFileContext": {
           "type": "boolean",
           "default": false,
           "description": "(Experimental) Include snippets from other open tabs and recently saved files in the prompt to improve cross-file completions"
         },
-        "claude-autocomplete.crossFileContextTokens": {
+        "tabber.crossFileContextTokens": {
           "type": "number",
           "default": 500,
           "minimum": 100,
           "maximum": 2000,
           "description": "Approximate token budget for cross-file context snippets. Only used when crossFileContext is enabled."
         },
-        "claude-autocomplete.validateCompletions": {
+        "tabber.validateCompletions": {
           "type": "boolean",
           "default": false,
           "description": "Run a second validation pass using a fast small model to verify and correct completions. Adds ~2-3s latency. Off by default."
         },
-        "claude-autocomplete.validationModel": {
+        "tabber.validationModel": {
           "type": "string",
           "default": "claude-haiku-4-5-20251001",
           "description": "Model used for the validation pass. Defaults to haiku for low latency."
         },
-        "claude-autocomplete.logprobThreshold": {
+        "tabber.logprobThreshold": {
           "type": "number",
           "default": -2.0,
           "description": "Minimum average token log-probability for a completion to be shown (openai-compatible provider only). Completions below this threshold are discarded as low-confidence. Range: 0 (most strict) to -∞ (disabled). Default -2.0."
@@ -152,17 +152,17 @@
     },
     "commands": [
       {
-        "command": "claude-autocomplete.toggle",
-        "title": "Claude Autocomplete: Toggle Enable/Disable"
+        "command": "tabber.toggle",
+        "title": "Tabber: Toggle Enable/Disable"
       },
       {
-        "command": "claude-autocomplete.triggerCompletion",
-        "title": "Claude Autocomplete: Trigger Completion"
+        "command": "tabber.triggerCompletion",
+        "title": "Tabber: Trigger Completion"
       }
     ],
     "keybindings": [
       {
-        "command": "claude-autocomplete.triggerCompletion",
+        "command": "tabber.triggerCompletion",
         "key": "alt+\\",
         "when": "editorTextFocus"
       }

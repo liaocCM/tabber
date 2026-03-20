@@ -30,7 +30,7 @@ If you'd rather install it as a proper packaged extension, you can also do:
 
 ```bash
 npm run package
-code --install-extension claude-autocomplete-0.1.0.vsix
+code --install-extension tabber-0.1.0.vsix
 ```
 
 ## Usage
@@ -71,7 +71,7 @@ When the response comes back, the raw text passes through a post-processing pipe
 
 ## Settings
 
-All settings live under the `claude-autocomplete.*` namespace in VS Code. The quickest way to reach them is to open the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`), type "Open User Settings (JSON)", and add whichever keys you want to change.
+All settings live under the `tabber.*` namespace in VS Code. The quickest way to reach them is to open the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`), type "Open User Settings (JSON)", and add whichever keys you want to change.
 
 The two settings most people need to touch first are `provider` (to switch away from the Claude backend) and `model` (to pick a faster or more capable model). Everything else has sensible defaults you can leave alone until you have a reason to tune them.
 
@@ -100,9 +100,9 @@ To use Ollama running locally with the `codellama` model, add to your VS Code se
 
 ```jsonc
 {
-  "claude-autocomplete.provider": "openai-compatible",
-  "claude-autocomplete.apiBaseUrl": "http://localhost:11434",
-  "claude-autocomplete.model": "codellama"
+  "tabber.provider": "openai-compatible",
+  "tabber.apiBaseUrl": "http://localhost:11434",
+  "tabber.model": "codellama"
 }
 ```
 
@@ -110,10 +110,10 @@ For OpenAI itself:
 
 ```jsonc
 {
-  "claude-autocomplete.provider": "openai-compatible",
-  "claude-autocomplete.apiBaseUrl": "https://api.openai.com",
-  "claude-autocomplete.apiKey": "sk-...",
-  "claude-autocomplete.model": "gpt-4o-mini"
+  "tabber.provider": "openai-compatible",
+  "tabber.apiBaseUrl": "https://api.openai.com",
+  "tabber.apiKey": "sk-...",
+  "tabber.model": "gpt-4o-mini"
 }
 ```
 

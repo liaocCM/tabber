@@ -22,7 +22,7 @@ export interface Config {
   logprobThreshold: number;
 }
 
-const SECTION = "claude-autocomplete";
+const SECTION = "tabber";
 
 export function getConfig(): Config {
   const cfg = vscode.workspace.getConfiguration(SECTION);

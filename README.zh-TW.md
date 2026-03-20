@@ -32,7 +32,7 @@ npm run build
 
 ```bash
 npm run package
-code --install-extension claude-autocomplete-0.1.0.vsix
+code --install-extension tabber-0.1.0.vsix
 ```
 
 ## 使用方式
@@ -79,7 +79,7 @@ code --install-extension claude-autocomplete-0.1.0.vsix
 
 ## 設定
 
-所有設定都在 VS Code 的 `claude-autocomplete.*` 命名空間底下。你可以按 `Cmd+,`（macOS）或 `Ctrl+,`（Windows／Linux）開啟設定介面，搜尋 `claude-autocomplete` 就能找到全部選項。
+所有設定都在 VS Code 的 `tabber.*` 命名空間底下。你可以按 `Cmd+,`（macOS）或 `Ctrl+,`（Windows／Linux）開啟設定介面，搜尋 `tabber` 就能找到全部選項。
 
 大部分人只需要注意三件事：`provider`（選擇後端）、`model`（選擇模型）、以及如果你使用 `openai-compatible` 的話還需要填 `apiBaseUrl`。其他選項保持預設就好，有特殊需求再調。
 
@@ -108,9 +108,9 @@ code --install-extension claude-autocomplete-0.1.0.vsix
 
 ```jsonc
 {
-  "claude-autocomplete.provider": "openai-compatible",
-  "claude-autocomplete.apiBaseUrl": "http://localhost:11434",
-  "claude-autocomplete.model": "codellama"
+  "tabber.provider": "openai-compatible",
+  "tabber.apiBaseUrl": "http://localhost:11434",
+  "tabber.model": "codellama"
 }
 ```
 
@@ -118,10 +118,10 @@ code --install-extension claude-autocomplete-0.1.0.vsix
 
 ```jsonc
 {
-  "claude-autocomplete.provider": "openai-compatible",
-  "claude-autocomplete.apiBaseUrl": "https://api.openai.com",
-  "claude-autocomplete.apiKey": "sk-...",
-  "claude-autocomplete.model": "gpt-4o-mini"
+  "tabber.provider": "openai-compatible",
+  "tabber.apiBaseUrl": "https://api.openai.com",
+  "tabber.apiKey": "sk-...",
+  "tabber.model": "gpt-4o-mini"
 }
 ```
 

@@ -4,7 +4,7 @@ let channel: vscode.OutputChannel | undefined;
 
 export function getChannel(): vscode.OutputChannel {
   if (!channel) {
-    channel = vscode.window.createOutputChannel("Claude Autocomplete");
+    channel = vscode.window.createOutputChannel("Tabber");
   }
   return channel;
 }
